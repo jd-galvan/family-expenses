@@ -2,6 +2,6 @@ import { requireSession } from "@/lib/auth";
 import Transactions from "./Transactions";
 
 export default async function TransactionsPage() {
-  await requireSession();
-  return <Transactions />;
+  const { defaultCurrency } = await requireSession();
+  return <Transactions defaultCurrency={defaultCurrency} />;
 }

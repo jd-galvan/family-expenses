@@ -1,33 +1,30 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
+import { DEFAULT_CURRENCY, SETUP_CURRENCIES } from "@/lib/currencies";
 
-export const CURRENCIES = [
-  { code: "EUR", symbol: "€", locale: "es-ES", label: "Euro" },
-  { code: "USD", symbol: "$", locale: "en-US", label: "Dólar" },
-  { code: "PEN", symbol: "S/", locale: "es-PE", label: "Sol peruano" },
+const CURRENCIES = [
+  ...SETUP_CURRENCIES,
   { code: "CLP", symbol: "$", locale: "es-CL", label: "Peso chileno" },
 ];
 
-const DEFAULT = "EUR";
-const KEY = "currency";
+function readLegacyCurrency() {
+  const code = window.localStorage.getItem("currency");
+  return CURRENCIES.some((currency) => currency.code === code) ? code : DEFAULT_CURRENCY;
+}
 
-export function useCurrency() {
-  const [code, setCode] = useState(DEFAULT);
+function subscribeToStorage(callback) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+}
 
-  useEffect(() => {
-    const stored = localStorage.getItem(KEY);
-    if (stored && CURRENCIES.find((c) => c.code === stored)) {
-      setCode(stored);
-    }
-  }, []);
-
-  const setCurrency = useCallback((newCode) => {
-    localStorage.setItem(KEY, newCode);
-    setCode(newCode);
-  }, []);
-
-  const currency = CURRENCIES.find((c) => c.code === code) ?? CURRENCIES[0];
+export function useCurrency(defaultCurrency) {
+  const code = useSyncExternalStore(
+    subscribeToStorage,
+    () => defaultCurrency ?? readLegacyCurrency(),
+    () => defaultCurrency ?? DEFAULT_CURRENCY
+  );
+  const currency = CURRENCIES.find((entry) => entry.code === code);
 
   const fmt = useCallback(
     (amount) =>
@@ -40,5 +37,5 @@ export function useCurrency() {
     [currency]
   );
 
-  return { currency, code, setCurrency, fmt };
+  return { currency, fmt };
 }

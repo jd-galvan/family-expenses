@@ -11,9 +11,9 @@ const COLORS = [
   "#4facfe", "#43e97b", "#fa8231", "#a29bfe",
 ];
 
-export default function Transactions() {
+export default function Transactions({ defaultCurrency }) {
   const router = useRouter();
-  const { fmt, currency } = useCurrency();
+  const { fmt, currency } = useCurrency(defaultCurrency);
   const [transactions, setTransactions] = useState([]);
   const [categories, setCategories] = useState([]);
   const [activeTab, setActiveTab] = useState("expense");

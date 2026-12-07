@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import { check, integer, pgTable, serial, text, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { SETUP_CURRENCIES } from "../lib/currencies.js";
 
 export const transactionTypeEnum = pgEnum("transaction_type", ["expense", "income"]);
+export const appCurrencyEnum = pgEnum("app_currency", SETUP_CURRENCIES.map(({ code }) => code));
 
 export const categories = pgTable("categories", {
   id: serial("id").primaryKey(),
@@ -31,6 +33,7 @@ export const monthlyBalances = pgTable("monthly_balances", {
 export const appCredentials = pgTable("app_credentials", {
   id: integer("id").primaryKey().default(1),
   passwordHash: text("password_hash").notNull(),
+  defaultCurrency: appCurrencyEnum("default_currency"),
 }, (table) => [check("app_credentials_singleton", sql`${table.id} = 1`)]);
 
 export const appSessions = pgTable("app_sessions", {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SETUP_CURRENCIES } from "@/lib/currencies";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import styles from "./page.module.css";
 
@@ -8,6 +9,7 @@ export default function LoginForm({ needsSetup, ownerName }) {
   const [isSetup, setIsSetup] = useState(needsSetup);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [defaultCurrency, setDefaultCurrency] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -35,7 +37,7 @@ export default function LoginForm({ needsSetup, ownerName }) {
       const res = await fetch("/api/auth", {
         method: isSetup ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify(isSetup ? { password, defaultCurrency } : { password }),
       });
 
       if (res.ok) {
@@ -137,6 +139,25 @@ export default function LoginForm({ needsSetup, ownerName }) {
                 maxLength={MAX_PASSWORD_LENGTH}
                 required
               />
+            </div>
+          )}
+
+          {isSetup && (
+            <div className={styles.fieldGroup}>
+              <label htmlFor="default-currency" className={styles.label}>Moneda por defecto</label>
+              <select
+                id="default-currency"
+                name="defaultCurrency"
+                value={defaultCurrency}
+                onChange={(e) => setDefaultCurrency(e.target.value)}
+                className={styles.input}
+                required
+              >
+                <option value="" disabled>Elige una moneda</option>
+                {SETUP_CURRENCIES.map(({ code, label }) => (
+                  <option key={code} value={code}>{label} ({code})</option>
+                ))}
+              </select>
             </div>
           )}
 

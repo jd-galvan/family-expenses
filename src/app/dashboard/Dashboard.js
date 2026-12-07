@@ -43,9 +43,9 @@ function buildMonthOptions() {
 
 const FIRST_MONTH = "2026-04"; // Mes en que se inicia el uso de la app
 
-export default function Dashboard() {
+export default function Dashboard({ defaultCurrency }) {
   const router = useRouter();
-  const { fmt } = useCurrency();
+  const { fmt } = useCurrency(defaultCurrency);
   const monthOptions = buildMonthOptions();
   const [selectedMonth, setSelectedMonth] = useState(monthOptions[0].value);
   const [transactions, setTransactions] = useState([]);
