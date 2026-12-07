@@ -12,7 +12,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "Family Expenses - Gestión de Finanzas Familiares de la familia",
+  title: "Family Expenses - Gestión de finanzas familiares",
   description: "Aplicación para gestionar los gastos familiares de forma segura y sencilla",
 };
 

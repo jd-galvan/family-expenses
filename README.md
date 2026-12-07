@@ -2,6 +2,14 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
+Para personalizar la pantalla de inicio, define `APP_OWNER_NAME` en las variables de entorno de cada despliegue. En desarrollo local puedes añadirla a `.env.local`.
+
+```dotenv
+APP_OWNER_NAME="María López"
+```
+
+La pantalla muestra «Gestión de finanzas familiares de María López». Si la variable está vacía o sin definir, muestra «Gestión de finanzas familiares».
+
 First, run the development server:
 
 ```bash
