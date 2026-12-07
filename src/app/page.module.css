@@ -113,6 +113,27 @@
   margin: 0;
 }
 
+.passwordActions {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.textButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #4f46a5;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.textButton:hover {
+  text-decoration: underline;
+}
+
 .submitButton {
   width: 100%;
   padding: 1rem;
@@ -157,6 +178,10 @@
 
   .label {
     color: #e5e7eb;
+  }
+
+  .textButton {
+    color: #bbb9ff;
   }
 
   .input {
