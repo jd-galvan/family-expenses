@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { transactions, categories } from "@/db/schema";
+import { withSession } from "@/lib/auth";
 import { eq, and, gte, lt, desc } from "drizzle-orm";
 
-export async function GET(request) {
+export const GET = withSession(async (request) => {
   const { searchParams } = new URL(request.url);
   const month = searchParams.get("month"); // formato: "2025-06"
 
@@ -30,9 +31,9 @@ export async function GET(request) {
 
   const data = await query;
   return NextResponse.json(data);
-}
+});
 
-export async function POST(request) {
+export const POST = withSession(async (request) => {
   const { type, amount, categoryId, description, date } = await request.json();
 
   if (!["income", "expense"].includes(type) || !amount || !categoryId) {
@@ -51,4 +52,4 @@ export async function POST(request) {
     .returning();
 
   return NextResponse.json(created, { status: 201 });
-}
+});

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { monthlyBalances, transactions } from "@/db/schema";
+import { withSession } from "@/lib/auth";
 import { eq, and, gte, lt } from "drizzle-orm";
 
-export async function GET(request) {
+export const GET = withSession(async (request) => {
   const { searchParams } = new URL(request.url);
   const month = searchParams.get("month"); // "YYYY-MM"
 
@@ -17,9 +18,9 @@ export async function GET(request) {
     .where(eq(monthlyBalances.month, month));
 
   return NextResponse.json(row ?? null);
-}
+});
 
-export async function POST(request) {
+export const POST = withSession(async (request) => {
   const { month, initialBalance } = await request.json();
 
   if (!month || initialBalance === undefined || initialBalance === null) {
@@ -36,11 +37,11 @@ export async function POST(request) {
     .returning();
 
   return NextResponse.json(row, { status: 201 });
-}
+});
 
 // Calcula y guarda automáticamente el saldo inicial de un mes
 // basándose en el saldo final del mes anterior.
-export async function PUT(request) {
+export const PUT = withSession(async (request) => {
   const { month } = await request.json(); // mes a calcular, ej: "2026-05"
 
   if (!month) {
@@ -88,4 +89,4 @@ export async function PUT(request) {
     .returning();
 
   return NextResponse.json(row, { status: 201 });
-}
+});

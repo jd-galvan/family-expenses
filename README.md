@@ -10,6 +10,10 @@ APP_OWNER_NAME="María López"
 
 La pantalla muestra «Gestión de finanzas familiares de María López». Si la variable está vacía o sin definir, muestra «Gestión de finanzas familiares».
 
+Exporta `DATABASE_URL` con la conexión a PostgreSQL y ejecuta `npm run db:migrate` antes de iniciar la aplicación. Si tienes la variable en `.env`, puedes ejecutar `node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate` con Node 20 o posterior.
+
+Al abrir Family Expenses por primera vez, elige o genera la contraseña familiar y guárdala en tu gestor de contraseñas. Family Expenses guarda el hash en PostgreSQL. Si la instancia contiene datos o se va a publicar, completa este paso con acceso privado antes de abrirla al público, ya que el primer visitante puede configurar la contraseña.
+
 First, run the development server:
 
 ```bash

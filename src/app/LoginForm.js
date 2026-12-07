@@ -1,30 +1,59 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import styles from "./page.module.css";
 
-export default function LoginForm({ ownerName }) {
-  const router = useRouter();
+export default function LoginForm({ needsSetup, ownerName }) {
+  const [isSetup, setIsSetup] = useState(needsSetup);
   const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  function generatePassword() {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    const generated = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_");
+    setPassword(generated);
+    setConfirmation(generated);
+    setShowPassword(true);
+    setError("");
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
+    if (isSetup && password !== confirmation) {
+      setError("Las contraseñas no coinciden.");
+      return;
+    }
+
     setError("");
+    setLoading(true);
 
-    const res = await fetch("/api/auth", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    });
+    try {
+      const res = await fetch("/api/auth", {
+        method: isSetup ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
 
-    if (res.ok) {
-      router.push("/dashboard");
-    } else {
-      setError("Contraseña incorrecta");
+      if (res.ok) {
+        window.location.replace("/dashboard");
+        return;
+      }
+
+      if (res.status === 409) {
+        setIsSetup(!isSetup);
+        setPassword("");
+        setConfirmation("");
+        setShowPassword(false);
+      }
+
+      const data = await res.json().catch(() => null);
+      setError(data?.error ?? "No se pudo completar la solicitud. Inténtalo de nuevo.");
+    } catch {
+      setError("No se pudo conectar con el servidor. Inténtalo de nuevo.");
+    } finally {
       setLoading(false);
     }
   };
@@ -52,26 +81,67 @@ export default function LoginForm({ ownerName }) {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className={styles.form}>
+        <form method="post" onSubmit={handleSubmit} className={styles.form}>
+          {isSetup && (
+            <p className={styles.subtitle}>Crea una contraseña para proteger tus finanzas familiares.</p>
+          )}
           <div className={styles.fieldGroup}>
             <label htmlFor="password" className={styles.label}>
               Contraseña
             </label>
             <input
-              type="password"
+              type={showPassword ? "text" : "password"}
               id="password"
+              name="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={styles.input}
-              placeholder="Ingresa la contraseña"
+              autoComplete={isSetup ? "new-password" : "current-password"}
+              minLength={isSetup ? 15 : undefined}
+              maxLength={128}
+              aria-describedby={isSetup ? "password-hint" : undefined}
               required
               autoFocus
             />
-            {error && <p className={styles.error}>{error}</p>}
+            {isSetup && (
+              <>
+                <p id="password-hint" className={styles.subtitle}>Usa al menos 15 caracteres.</p>
+                <div className={styles.passwordActions}>
+                  <button type="button" className={styles.textButton} onClick={generatePassword} disabled={loading}>
+                    Generar contraseña
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? "Ocultar" : "Mostrar"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
 
+          {isSetup && (
+            <div className={styles.fieldGroup}>
+              <label htmlFor="confirmation" className={styles.label}>Confirmar contraseña</label>
+              <input
+                type="password"
+                id="confirmation"
+                name="confirmation"
+                value={confirmation}
+                onChange={(e) => setConfirmation(e.target.value)}
+                className={styles.input}
+                autoComplete="new-password"
+                maxLength={128}
+                required
+              />
+            </div>
+          )}
+
+          {error && <p className={styles.error} role="alert">{error}</p>}
           <button type="submit" className={styles.submitButton} disabled={loading}>
-            {loading ? "Verificando..." : "Entrar"}
+            {loading ? "Continuando…" : isSetup ? "Guardar contraseña" : "Entrar"}
           </button>
         </form>
       </div>

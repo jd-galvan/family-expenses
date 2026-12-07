@@ -1,4 +1,5 @@
-import { pgTable, serial, text, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, integer, pgTable, serial, text, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
 
 export const transactionTypeEnum = pgEnum("transaction_type", ["expense", "income"]);
 
@@ -25,4 +26,16 @@ export const monthlyBalances = pgTable("monthly_balances", {
   month: text("month").notNull().unique(), // formato "YYYY-MM"
   initialBalance: numeric("initial_balance", { precision: 12, scale: 2 }).notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const appCredentials = pgTable("app_credentials", {
+  id: integer("id").primaryKey().default(1),
+  passwordHash: text("password_hash").notNull(),
+}, (table) => [check("app_credentials_singleton", sql`${table.id} = 1`)]);
+
+export const appSessions = pgTable("app_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  credentialId: integer("credential_id").notNull().default(1)
+    .references(() => appCredentials.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
