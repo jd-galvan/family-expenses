@@ -55,10 +55,10 @@ export async function createSession(database = db) {
   return { token, expiresAt };
 }
 
-export async function registerPassword(password) {
+export async function registerPassword(password, defaultCurrency) {
   const passwordHash = await hashPassword(password);
   return db.transaction(async (tx) => {
-    const [credential] = await tx.insert(appCredentials).values({ passwordHash })
+    const [credential] = await tx.insert(appCredentials).values({ passwordHash, defaultCurrency })
       .onConflictDoNothing()
       .returning({ id: appCredentials.id });
     if (!credential) return null;
@@ -71,17 +71,24 @@ async function readSessionToken() {
   return /^[\w-]{43}$/.test(token ?? "") ? token : null;
 }
 
-export async function hasSession() {
+async function getSession() {
   const token = await readSessionToken();
-  if (!token) return false;
-  const [session] = await db.select({ tokenHash: appSessions.tokenHash })
+  if (!token) return null;
+  const [session] = await db.select({ defaultCurrency: appCredentials.defaultCurrency })
     .from(appSessions)
+    .innerJoin(appCredentials, eq(appSessions.credentialId, appCredentials.id))
     .where(and(eq(appSessions.tokenHash, hashToken(token)), gt(appSessions.expiresAt, new Date())));
-  return Boolean(session);
+  return session ?? null;
+}
+
+export async function hasSession() {
+  return Boolean(await getSession());
 }
 
 export async function requireSession() {
-  if (!await hasSession()) redirect("/");
+  const session = await getSession();
+  if (!session) redirect("/");
+  return session;
 }
 
 export function withSession(handler) {
