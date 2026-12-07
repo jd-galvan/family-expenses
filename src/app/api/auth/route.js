@@ -8,6 +8,7 @@ import {
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 
 function authResponse(body, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -17,7 +18,7 @@ async function readPassword(request) {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") return null;
   const body = await request.json().catch(() => null);
   const password = body?.password;
-  return typeof password === "string" && password.length <= 128 ? password : null;
+  return typeof password === "string" && password.length <= MAX_PASSWORD_LENGTH ? password : null;
 }
 
 export async function POST(request) {
@@ -40,8 +41,10 @@ export async function POST(request) {
 export async function PUT(request) {
   if (isCrossOrigin(request)) return authResponse({ error: "Solicitud no permitida." }, 403);
   const password = await readPassword(request);
-  if (!password?.trim() || password.length < 15) {
-    return authResponse({ error: "Usa una contraseña de entre 15 y 128 caracteres." }, 400);
+  if (!password?.trim() || password.length < MIN_PASSWORD_LENGTH) {
+    return authResponse({
+      error: `Usa una contraseña de entre ${MIN_PASSWORD_LENGTH} y ${MAX_PASSWORD_LENGTH} caracteres.`,
+    }, 400);
   }
 
   const alreadyConfigured = () => authResponse({

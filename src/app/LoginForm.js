@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import styles from "./page.module.css";
 
 export default function LoginForm({ needsSetup, ownerName }) {
@@ -97,15 +98,15 @@ export default function LoginForm({ needsSetup, ownerName }) {
               onChange={(e) => setPassword(e.target.value)}
               className={styles.input}
               autoComplete={isSetup ? "new-password" : "current-password"}
-              minLength={isSetup ? 15 : undefined}
-              maxLength={128}
+              minLength={isSetup ? MIN_PASSWORD_LENGTH : undefined}
+              maxLength={MAX_PASSWORD_LENGTH}
               aria-describedby={isSetup ? "password-hint" : undefined}
               required
               autoFocus
             />
             {isSetup && (
               <>
-                <p id="password-hint" className={styles.subtitle}>Usa al menos 15 caracteres.</p>
+                <p id="password-hint" className={styles.subtitle}>Usa al menos {MIN_PASSWORD_LENGTH} caracteres.</p>
                 <div className={styles.passwordActions}>
                   <button type="button" className={styles.textButton} onClick={generatePassword} disabled={loading}>
                     Generar contraseña
@@ -133,7 +134,7 @@ export default function LoginForm({ needsSetup, ownerName }) {
                 onChange={(e) => setConfirmation(e.target.value)}
                 className={styles.input}
                 autoComplete="new-password"
-                maxLength={128}
+                maxLength={MAX_PASSWORD_LENGTH}
                 required
               />
             </div>
