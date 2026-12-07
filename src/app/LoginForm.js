@@ -3,7 +3,7 @@
 import { useState } from "react";
 import styles from "./page.module.css";
 
-export default function LoginForm({ needsSetup }) {
+export default function LoginForm({ needsSetup, ownerName }) {
   const [isSetup, setIsSetup] = useState(needsSetup);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -76,7 +76,9 @@ export default function LoginForm({ needsSetup }) {
             </svg>
           </div>
           <h1 className={styles.title}>Family Expenses</h1>
-          <p className={styles.subtitle}>Gestión de finanzas familiares de la familia Galván Gutiérrez</p>
+          <p className={styles.subtitle}>
+            {ownerName ? `Gestión de finanzas familiares de ${ownerName}` : "Gestión de finanzas familiares"}
+          </p>
         </div>
 
         <form method="post" onSubmit={handleSubmit} className={styles.form}>
