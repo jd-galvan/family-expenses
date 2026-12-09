@@ -1,0 +1,235 @@
+.summary {
+  composes: panel from "../ui.module.css";
+  --columns: repeat(4, minmax(0, 1fr));
+  --closing-background: radial-gradient(ellipse at 98% 0%, rgba(196, 252, 221, 0.19), transparent 66%), var(--balance-glass);
+  --opening-mark: color-mix(in srgb, var(--muted) 70%, transparent);
+  --income-mark: var(--chart-income);
+  --expense-mark: var(--chart-expense);
+  --connector: color-mix(in srgb, var(--muted) 60%, transparent);
+  display: grid;
+  grid-template-columns: var(--columns);
+  isolation: isolate;
+  padding: 0.45rem;
+  margin-bottom: 1rem;
+}
+
+.summary::before {
+  content: "";
+  grid-area: 1 / 4 / 3 / 5;
+  border-radius: 12px;
+  background: var(--closing-background);
+  box-shadow: inset 0 1px 0 rgba(230, 255, 242, 0.25);
+}
+
+.plot {
+  position: relative;
+  grid-area: 1 / 1 / 2 / -1;
+  display: grid;
+  grid-template-columns: var(--columns);
+  height: 8.5rem;
+  margin-top: 0.75rem;
+}
+
+.zeroLine {
+  position: absolute;
+  top: var(--zero);
+  inset-inline: 1rem;
+  border-top: 1px dashed var(--connector);
+}
+
+.zeroLine span {
+  position: absolute;
+  inset-inline-start: 0;
+  top: -0.3rem;
+  padding-inline-end: 0.35rem;
+  transform: translateY(-100%);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.step {
+  position: relative;
+  --mark: var(--opening-mark);
+}
+
+.step[data-step="income"] { --mark: var(--income-mark); }
+.step[data-step="expenses"] { --mark: var(--expense-mark); }
+.step[data-step="closing"] { --mark: var(--balance-muted); }
+.step[data-step="closing"][data-negative="true"] { --mark: var(--balance-negative); }
+
+.step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  top: var(--connector-top);
+  width: 100%;
+  border-top: 1px solid var(--connector);
+}
+
+.step[data-step="expenses"]::after {
+  border: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--connector) 50%, rgba(220, 247, 234, 0.47) 50%);
+}
+
+.bar {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: var(--bar-top);
+  width: min(45%, 5rem);
+  height: var(--bar-height);
+  translate: -50% 0;
+  border-radius: 5px;
+  background: var(--mark);
+}
+
+.bar[data-flat="true"] {
+  height: 2px;
+  border-radius: 1px;
+  translate: -50% -50%;
+}
+
+.ledger {
+  z-index: 1;
+  grid-area: 2 / 1 / 3 / -1;
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: end;
+}
+
+.detail,
+.closing {
+  display: grid;
+  grid-row: 1;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.6rem 0.7rem 0.85rem;
+  text-align: center;
+}
+
+.detail[data-metric="opening"] { grid-column: 1; }
+.detail[data-metric="income"] { grid-column: 2; }
+.detail[data-metric="expenses"] { grid-column: 3; }
+
+.ledger dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 550;
+}
+
+.ledger dd {
+  min-width: 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.closing {
+  grid-column: 4;
+  color: var(--balance-ink);
+}
+
+.closing dt {
+  color: var(--balance-muted);
+}
+
+.closing dd {
+  font-size: 1.85rem;
+  letter-spacing: -0.035em;
+}
+
+.detail dd[data-long-amount="true"] {
+  font-size: clamp(0.84rem, 1.35vw, 1.15rem);
+}
+
+.closing dd[data-long-amount="true"] {
+  font-size: clamp(0.92rem, 1.5vw, 1.5rem);
+}
+
+.closing[data-negative="true"] dd {
+  color: var(--balance-negative);
+}
+
+.error,
+.notice {
+  grid-column: 1 / -1;
+  padding: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.error { color: var(--negative); }
+.notice { color: var(--muted); }
+
+@media (max-width: 740px) {
+  .summary {
+    display: block;
+  }
+
+  .summary::before,
+  .plot {
+    display: none;
+  }
+
+  .ledger {
+    display: block;
+  }
+
+  .closing {
+    padding: 1rem;
+    margin-bottom: 0.25rem;
+    border-radius: 12px;
+    background: var(--closing-background);
+    box-shadow: inset 0 1px 0 rgba(230, 255, 242, 0.25);
+    text-align: start;
+  }
+
+  .detail {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0.7rem 0.45rem;
+    margin-inline: 0.55rem;
+    text-align: start;
+  }
+
+  .detail + .detail {
+    border-top: 1px solid var(--line);
+  }
+
+  .detail dt {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+
+  .detail dt::before {
+    content: "";
+    flex: none;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--opening-mark);
+  }
+
+  .detail[data-metric="income"] dt::before { background: var(--income-mark); }
+  .detail[data-metric="expenses"] dt::before { background: var(--expense-mark); }
+
+  .detail dd {
+    font-size: 1rem;
+    text-align: end;
+  }
+
+  .detail dd[data-long-amount="true"] {
+    font-size: 0.84rem;
+  }
+
+  .closing dd[data-long-amount="true"] {
+    font-size: 1.3rem;
+  }
+}

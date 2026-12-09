@@ -2,91 +2,93 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { monthlyBalances, transactions } from "@/db/schema";
 import { withSession } from "@/lib/auth";
-import { eq, and, gte, lt } from "drizzle-orm";
+import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+
+const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
+const maxInitialBalance = 9_999_999_999.99;
 
 export const GET = withSession(async (request) => {
-  const { searchParams } = new URL(request.url);
-  const month = searchParams.get("month"); // "YYYY-MM"
-
-  if (!month) {
-    return NextResponse.json({ error: "Falta el parámetro month" }, { status: 400 });
+  const month = new URL(request.url).searchParams.get("month");
+  if (!monthPattern.test(month ?? "")) {
+    return NextResponse.json({ error: "Indica un mes válido." }, { status: 400 });
   }
 
-  const [row] = await db
-    .select()
+  const [balance] = await db.select()
     .from(monthlyBalances)
-    .where(eq(monthlyBalances.month, month));
+    .where(eq(monthlyBalances.month, month))
+    .limit(1);
 
-  return NextResponse.json(row ?? null);
+  return NextResponse.json(balance ?? null);
 });
 
 export const POST = withSession(async (request) => {
-  const { month, initialBalance } = await request.json();
-
-  if (!month || initialBalance === undefined || initialBalance === null) {
-    return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+  const { month, initialBalance } = await request.json() ?? {};
+  const numericBalance = typeof initialBalance === "number" ||
+    (typeof initialBalance === "string" && initialBalance.trim() !== "")
+    ? Number(initialBalance)
+    : NaN;
+  if (typeof month !== "string" || !monthPattern.test(month) ||
+      !Number.isFinite(numericBalance) || Math.abs(numericBalance) > maxInitialBalance) {
+    return NextResponse.json({ error: "Indica un mes y un saldo inicial válidos." }, { status: 400 });
   }
 
-  const [row] = await db
-    .insert(monthlyBalances)
-    .values({ month, initialBalance: String(initialBalance) })
-    .onConflictDoUpdate({
-      target: monthlyBalances.month,
-      set: { initialBalance: String(initialBalance) },
-    })
-    .returning();
+  return db.transaction(async (tx) => {
+    // Solo una solicitud puede establecer el saldo de partida.
+    await tx.execute(sql`lock table ${monthlyBalances} in share row exclusive mode`);
+    const [existing] = await tx.select().from(monthlyBalances)
+      .orderBy(monthlyBalances.month)
+      .limit(1);
+    if (existing) {
+      if (existing.month === month) return NextResponse.json(existing);
+      return NextResponse.json({ code: "INITIAL_BALANCE_ALREADY_SET" }, { status: 409 });
+    }
 
-  return NextResponse.json(row, { status: 201 });
+    const [balance] = await tx.insert(monthlyBalances)
+      .values({ month, initialBalance: String(numericBalance) })
+      .returning();
+
+    return NextResponse.json(balance, { status: 201 });
+  });
 });
 
-// Calcula y guarda automáticamente el saldo inicial de un mes
-// basándose en el saldo final del mes anterior.
 export const PUT = withSession(async (request) => {
-  const { month } = await request.json(); // mes a calcular, ej: "2026-05"
-
-  if (!month) {
-    return NextResponse.json({ error: "Falta el parámetro month" }, { status: 400 });
+  const { month } = await request.json() ?? {};
+  if (typeof month !== "string" || !monthPattern.test(month)) {
+    return NextResponse.json({ error: "Indica un mes válido." }, { status: 400 });
   }
 
-  const [year, m] = month.split("-").map(Number);
-  const prevMonth = new Date(year, m - 2, 1); // mes anterior
-  const prevMonthStr = prevMonth.toISOString().slice(0, 7);
+  // Prioriza los meses hasta el solicitado y toma el más reciente.
+  const [anchor] = await db.select().from(monthlyBalances)
+    .orderBy(sql`(${monthlyBalances.month} <= ${month}) desc`, desc(monthlyBalances.month))
+    .limit(1);
 
-  // Busca saldo inicial del mes anterior
-  const [prevBalance] = await db
-    .select()
-    .from(monthlyBalances)
-    .where(eq(monthlyBalances.month, prevMonthStr));
-
-  if (!prevBalance) {
-    return NextResponse.json({ error: "No hay saldo del mes anterior" }, { status: 404 });
+  if (!anchor) {
+    return NextResponse.json({ code: "INITIAL_BALANCE_REQUIRED" }, { status: 409 });
   }
+  if (anchor.month > month) {
+    return NextResponse.json({ code: "BALANCE_BEFORE_START" }, { status: 404 });
+  }
+  if (anchor.month === month) return NextResponse.json(anchor);
 
-  // Suma ingresos y egresos del mes anterior
-  const from = new Date(year, m - 2, 1);
-  const to = new Date(year, m - 1, 1);
-  const prevTransactions = await db
-    .select()
-    .from(transactions)
-    .where(and(gte(transactions.date, from), lt(transactions.date, to)));
+  const [total] = await db.select({
+    balance: sql`${anchor.initialBalance}::numeric + coalesce(
+      sum(case when ${transactions.type} = 'income' then ${transactions.amount} else -${transactions.amount} end), 0
+    )`,
+  }).from(transactions).where(and(
+    gte(transactions.date, new Date(`${anchor.month}-01T00:00:00`)),
+    lt(transactions.date, new Date(`${month}-01T00:00:00`)),
+  ));
 
-  const ingresos = prevTransactions
-    .filter((t) => t.type === "income")
-    .reduce((s, t) => s + parseFloat(t.amount), 0);
-  const egresos = prevTransactions
-    .filter((t) => t.type === "expense")
-    .reduce((s, t) => s + parseFloat(t.amount), 0);
-
-  const newInitial = parseFloat(prevBalance.initialBalance) + ingresos - egresos;
-
-  const [row] = await db
-    .insert(monthlyBalances)
-    .values({ month, initialBalance: String(newInitial) })
-    .onConflictDoUpdate({
-      target: monthlyBalances.month,
-      set: { initialBalance: String(newInitial) },
-    })
+  const [created] = await db.insert(monthlyBalances)
+    .values({ month, initialBalance: total.balance })
+    .onConflictDoNothing({ target: monthlyBalances.month })
     .returning();
 
-  return NextResponse.json(row, { status: 201 });
+  if (created) return NextResponse.json(created, { status: 201 });
+
+  const [existing] = await db.select().from(monthlyBalances)
+    .where(eq(monthlyBalances.month, month))
+    .limit(1);
+
+  return NextResponse.json(existing);
 });

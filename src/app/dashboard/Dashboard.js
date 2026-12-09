@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -7,13 +8,24 @@ import {
   ResponsiveContainer, PieChart, Pie,
 } from "recharts";
 import styles from "./dashboard.module.css";
+import BalanceSummary from "./BalanceSummary";
 import { fetchWithSession } from "@/lib/fetchWithSession";
 import { useCurrency } from "@/lib/useCurrency";
 
 const COLORS = [
-  "#667eea", "#764ba2", "#f093fb", "#f5576c",
-  "#4facfe", "#43e97b", "#fa8231", "#a29bfe",
+  "#4a937e", "#6a82a9", "#c18165", "#947db3",
+  "#b3667b", "#a88945", "#508c9b", "#799456",
 ];
+
+const compactNumber = new Intl.NumberFormat("es-MX", { notation: "compact", maximumFractionDigits: 1 });
+
+const TOOLTIP_STYLE = {
+  background: "var(--chart-tooltip)",
+  border: "1px solid var(--line)",
+  borderRadius: "9px",
+  color: "var(--foreground)",
+  boxShadow: "var(--shadow)",
+};
 
 function getPrevMonths(month, count) {
   const [year, m] = month.split("-").map(Number);
@@ -41,96 +53,101 @@ function buildMonthOptions() {
   return options;
 }
 
-const FIRST_MONTH = "2026-04"; // Mes en que se inicia el uso de la app
+function sumTransactions(transactions, type) {
+  return transactions.reduce((sum, t) => t.type === type ? sum + parseFloat(t.amount) : sum, 0);
+}
+
+async function loadTransactions(month) {
+  const res = await fetchWithSession(`/api/transactions?month=${month}`);
+  return res.ok ? res.json() : null;
+}
+
+async function loadOpeningBalance(month) {
+  const res = await fetchWithSession("/api/balances", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ month }),
+  });
+  const result = await res.json();
+  if (res.ok) return { value: Number(result.initialBalance) };
+  if (result.code === "INITIAL_BALANCE_REQUIRED") return { needsInput: true };
+  if (result.code === "BALANCE_BEFORE_START") return { beforeStart: true };
+  return null;
+}
 
 export default function Dashboard({ defaultCurrency }) {
   const router = useRouter();
   const { fmt } = useCurrency(defaultCurrency);
   const monthOptions = buildMonthOptions();
   const [selectedMonth, setSelectedMonth] = useState(monthOptions[0].value);
-  const [transactions, setTransactions] = useState([]);
-  const [monthlyTotals, setMonthlyTotals] = useState([]);
-  const [mounted, setMounted] = useState(false);
-  const [initialBalance, setInitialBalance] = useState(null);
-  const [showBalanceModal, setShowBalanceModal] = useState(false);
+  const monthLabel = monthOptions.find((option) => option.value === selectedMonth)?.label;
+  const [loadedMonth, setLoadedMonth] = useState(null);
   const [balanceInput, setBalanceInput] = useState("");
   const [savingBalance, setSavingBalance] = useState(false);
+  const [balanceError, setBalanceError] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    loadAll(monthOptions[0].value);
-  }, []);
+    let current = true;
 
-  async function loadAll(month) {
-    const months = getPrevMonths(month, 2);
-    const [results] = await Promise.all([
-      Promise.all(months.map(async ({ value }) => {
-        const res = await fetchWithSession(`/api/transactions?month=${value}`);
-        return res.ok ? res.json() : null;
-      })),
-      loadOrCreateBalance(month),
-    ]);
-    if (results.some((result) => result === null)) return;
-    const currentTxs = results[results.length - 1];
-    setTransactions(currentTxs);
-    setMonthlyTotals(
-      months.map((m, i) => ({
-        name: m.label,
-        ingresos: results[i].filter((t) => t.type === "income").reduce((s, t) => s + parseFloat(t.amount), 0),
-        egresos: results[i].filter((t) => t.type === "expense").reduce((s, t) => s + parseFloat(t.amount), 0),
-      }))
-    );
-  }
+    async function loadMonth() {
+      const months = getPrevMonths(selectedMonth, 2);
+      const [results, opening] = await Promise.all([
+        Promise.all(months.map(({ value }) => loadTransactions(value).catch(() => null))),
+        loadOpeningBalance(selectedMonth).catch(() => null),
+      ]);
 
-  async function loadOrCreateBalance(month) {
-    const res = await fetchWithSession(`/api/balances?month=${month}`);
-    if (!res.ok) return;
-    const data = await res.json();
-
-    if (data) {
-      setInitialBalance(parseFloat(data.initialBalance));
-      return;
-    }
-
-    // No existe saldo para este mes
-    if (month === FIRST_MONTH) {
-      // Primer mes: pedir manualmente
-      setShowBalanceModal(true);
-    } else {
-      // Mes posterior: calcular automáticamente
-      const putRes = await fetchWithSession("/api/balances", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ month }),
+      if (!current) return;
+      setLoadedMonth({
+        month: selectedMonth,
+        transactions: results.at(-1),
+        monthlyTotals: months.flatMap(({ label }, i) => results[i] === null ? [] : [{
+          name: label,
+          ingresos: sumTransactions(results[i], "income"),
+          egresos: sumTransactions(results[i], "expense"),
+        }]),
+        opening,
       });
-      if (putRes.ok) {
-        const created = await putRes.json();
-        setInitialBalance(parseFloat(created.initialBalance));
-      }
     }
-  }
 
-  async function handleSaveBalance() {
-    const value = parseFloat(balanceInput);
-    if (isNaN(value)) return;
+    loadMonth();
+    return () => { current = false; };
+  }, [selectedMonth]);
+
+  const monthData = loadedMonth?.month === selectedMonth ? loadedMonth : null;
+  const showBalanceModal = monthData?.opening?.needsInput === true;
+
+  async function handleSaveBalance(event) {
+    event.preventDefault();
+    const month = selectedMonth;
     setSavingBalance(true);
-    const res = await fetchWithSession("/api/balances", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ month: FIRST_MONTH, initialBalance: value }),
-    });
-    if (res.ok) {
-      setInitialBalance(value);
-      setShowBalanceModal(false);
-    }
-    setSavingBalance(false);
-  }
+    setBalanceError(false);
+    try {
+      const res = await fetchWithSession("/api/balances", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ month, initialBalance: balanceInput }),
+      });
+      const result = await res.json();
+      const opening = res.ok
+        ? { value: Number(result.initialBalance) }
+        : result.code === "INITIAL_BALANCE_ALREADY_SET"
+          ? await loadOpeningBalance(month)
+          : null;
 
-  async function handleMonthChange(month) {
-    setSelectedMonth(month);
-    await loadAll(month);
+      if (!opening || opening.needsInput) {
+        setBalanceError(true);
+        return;
+      }
+
+      setLoadedMonth((data) => data?.month === month ? { ...data, opening } : data);
+      setBalanceInput("");
+    } catch {
+      setBalanceError(true);
+    } finally {
+      setSavingBalance(false);
+    }
   }
 
   async function handleLogout() {
@@ -150,11 +167,10 @@ export default function Dashboard({ defaultCurrency }) {
     }
   }
 
-  const incomes  = transactions.filter((t) => t.type === "income");
-  const expenses = transactions.filter((t) => t.type === "expense");
-  const totalIngresos = incomes.reduce((s, t) => s + parseFloat(t.amount), 0);
-  const totalGastos   = expenses.reduce((s, t) => s + parseFloat(t.amount), 0);
-  const balance       = (initialBalance ?? 0) + totalIngresos - totalGastos;
+  const transactions = monthData?.transactions;
+  const expenses = transactions?.filter((t) => t.type === "expense") ?? [];
+  const totalIngresos = transactions ? sumTransactions(transactions, "income") : null;
+  const totalGastos = transactions ? sumTransactions(transactions, "expense") : null;
 
   const expenseByCategory = Object.values(
     expenses.reduce((acc, t) => {
@@ -166,73 +182,80 @@ export default function Dashboard({ defaultCurrency }) {
   );
 
   return (
-    <div className={styles.container}>
+    <>
       {showBalanceModal && (
-        <div className={styles.modalOverlay}>
-          <div className={styles.modal}>
-            <h2 className={styles.modalTitle}>Saldo inicial</h2>
-            <p className={styles.modalDesc}>
-              Ingresa el saldo con el que comienzas a registrar tus finanzas en Abril 2026.
-            </p>
+        <dialog
+          className={styles.modal}
+          aria-labelledby="balance-title"
+          aria-describedby="balance-description"
+          onCancel={(event) => event.preventDefault()}
+          ref={(dialog) => {
+            if (dialog && !dialog.open) dialog.showModal();
+          }}
+        >
+          <h2 id="balance-title" className={styles.modalTitle}>Saldo inicial</h2>
+          <p id="balance-description" className={styles.modalDesc}>
+            Indica cuánto dinero tenías al comenzar {monthLabel?.toLocaleLowerCase("es")}.
+          </p>
+          <form className={styles.modalForm} onSubmit={handleSaveBalance}>
             <input
               type="number"
-              min="0"
               step="0.01"
+              aria-label="Saldo inicial"
               placeholder="0.00"
               value={balanceInput}
               onChange={(e) => setBalanceInput(e.target.value)}
               className={styles.modalInput}
+              required
               autoFocus
             />
-            <button
-              onClick={handleSaveBalance}
-              disabled={savingBalance || balanceInput === ""}
-              className={styles.modalButton}
-            >
+            {balanceError && <p className={styles.modalError} role="alert">No se pudo guardar el saldo inicial. Inténtalo de nuevo.</p>}
+            <button type="submit" disabled={savingBalance || balanceInput === ""} className={styles.modalButton}>
               {savingBalance ? "Guardando..." : "Guardar"}
             </button>
-          </div>
-        </div>
+          </form>
+        </dialog>
       )}
 
       <header className={styles.header}>
-        <div className={styles.headerLeft}>
-          <div className={styles.logo}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              <polyline points="9 22 9 12 15 12 15 22" />
-            </svg>
+        <div className={styles.headerInner}>
+          <div className={styles.headerLeft}>
+            <Image className={styles.logo} src="/icon.svg" width={40} height={40} alt="" loading="eager" />
+            <span className={styles.appTitle}>Family Expenses</span>
           </div>
-          <h1 className={styles.appTitle}>Family Expenses</h1>
-        </div>
-        <div className={styles.headerRight}>
-          <button onClick={() => router.push("/transactions")} className={styles.navButton}>
-            + Registrar
-          </button>
-          <button onClick={() => router.push("/categories")} className={styles.navButton}>
-            Categorías
-          </button>
-          <button onClick={handleLogout} disabled={loggingOut} className={styles.logoutButton}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-            Salir
-          </button>
+          <div className={styles.headerRight}>
+            <button onClick={() => router.push("/transactions")} className={styles.registerButton}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Registrar
+            </button>
+            <button onClick={() => router.push("/categories")} className={styles.navButton}>
+              Categorías
+            </button>
+            <button onClick={handleLogout} disabled={loggingOut} className={styles.logoutButton}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              Salir
+            </button>
+          </div>
         </div>
       </header>
 
       <main className={styles.main}>
-        {logoutError && <p role="alert">No se pudo cerrar la sesión. Inténtalo de nuevo.</p>}
+        {logoutError && <p role="alert" className={styles.error}>No se pudo cerrar la sesión. Inténtalo de nuevo.</p>}
         <section className={styles.welcomeSection}>
           <div>
-            <h2 className={styles.welcomeTitle}>Resumen familiar</h2>
+            <h1 className={styles.welcomeTitle}>Resumen familiar</h1>
             <p className={styles.welcomeSubtitle}>Finanzas del mes seleccionado</p>
           </div>
           <select
+            aria-label="Mes"
             value={selectedMonth}
-            onChange={(e) => handleMonthChange(e.target.value)}
+            onChange={(e) => setSelectedMonth(e.target.value)}
             className={styles.monthSelector}
           >
             {monthOptions.map((o) => (
@@ -241,114 +264,84 @@ export default function Dashboard({ defaultCurrency }) {
           </select>
         </section>
 
-        <section className={styles.summaryCards}>
-          <div className={`${styles.card} ${styles.startingCard}`}>
-            <div className={styles.cardIcon}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            </div>
-            <div className={styles.cardContent}>
-              <span className={styles.cardLabel}>Saldo inicial</span>
-              <span className={styles.cardValue}>
-                {initialBalance !== null ? fmt(initialBalance) : "—"}
-              </span>
-            </div>
-          </div>
+        <BalanceSummary
+          opening={monthData?.opening?.value ?? null}
+          income={totalIngresos}
+          expenses={totalGastos}
+          fmt={fmt}
+          loading={monthData === null}
+          error={monthData !== null && (!monthData.opening || !transactions)}
+          beforeStart={monthData?.opening?.beforeStart}
+        />
 
-          <div className={`${styles.card} ${styles.incomeCard}`}>
-            <div className={styles.cardIcon}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="12" y1="1" x2="12" y2="23" />
-                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-              </svg>
-            </div>
-            <div className={styles.cardContent}>
-              <span className={styles.cardLabel}>Ingresos</span>
-              <span className={styles.cardValue}>{fmt(totalIngresos)}</span>
-            </div>
-          </div>
-
-          <div className={`${styles.card} ${styles.expenseCard}`}>
-            <div className={styles.cardIcon}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="23 18 13.5 8.5 8.5 13.5 1 6" />
-                <polyline points="17 18 23 18 23 12" />
-              </svg>
-            </div>
-            <div className={styles.cardContent}>
-              <span className={styles.cardLabel}>Egresos</span>
-              <span className={styles.cardValue}>{fmt(totalGastos)}</span>
-            </div>
-          </div>
-
-          <div className={`${styles.card} ${styles.balanceCard}`}>
-            <div className={styles.cardIcon}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
-                <line x1="1" y1="10" x2="23" y2="10" />
-              </svg>
-            </div>
-            <div className={styles.cardContent}>
-              <span className={styles.cardLabel}>Balance</span>
-              <span className={`${styles.cardValue} ${balance >= 0 ? styles.positive : styles.negative}`}>
-                {fmt(balance)}
-              </span>
-            </div>
-          </div>
-
-        </section>
-
-        {mounted && (
+        {loadedMonth && (
           <section className={styles.chartsGrid}>
             <div className={styles.chartCard}>
-              <h3 className={styles.chartTitle}>Ingresos vs Egresos (últimos 3 meses)</h3>
+              <h2 className={styles.chartTitle}>Ingresos y egresos</h2>
+              <p className={styles.chartPeriod}>Últimos 3 meses</p>
               <div className={styles.chartContainer}>
                 <ResponsiveContainer width="100%" height={280}>
-                  <BarChart data={monthlyTotals} barCategoryGap="30%" barGap={4}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                    <XAxis dataKey="name" stroke="#6b7280" />
-                    <YAxis stroke="#6b7280" />
+                  <BarChart data={monthData?.monthlyTotals ?? []} barCategoryGap="28%" barGap={5} maxBarSize={38}>
+                    <CartesianGrid vertical={false} stroke="var(--line)" />
+                    <XAxis dataKey="name" tick={{ fill: "var(--muted)" }} axisLine={false} tickLine={false} tickMargin={9} />
+                    <YAxis tick={{ fill: "var(--muted)" }} axisLine={false} tickLine={false} tickMargin={8} width={49} tickFormatter={(value) => compactNumber.format(value)} />
                     <Tooltip
-                      formatter={(v, name) => [fmt(v), name.charAt(0).toUpperCase() + name.slice(1)]}
-                      contentStyle={{ borderRadius: "10px", border: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
+                      formatter={(value, name) => [fmt(value), name]}
+                      contentStyle={TOOLTIP_STYLE}
+                      cursor={{ fill: "var(--hover)" }}
                     />
-                    <Legend />
-                    <Bar dataKey="ingresos" fill="#43e97b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="egresos" fill="#f5576c" radius={[4, 4, 0, 0]} />
+                    <Legend iconType="circle" iconSize={8} itemSorter={null} />
+                    <Bar name="Ingresos" dataKey="ingresos" fill="var(--chart-income)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                    <Bar name="Egresos" dataKey="egresos" fill="var(--chart-expense)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
             <div className={styles.chartCard}>
-              <h3 className={styles.chartTitle}>Egresos por categoría ({monthOptions.find((o) => o.value === selectedMonth)?.label})</h3>
-              {expenseByCategory.length === 0 ? (
+              <h2 className={styles.chartTitle}>Egresos por categoría</h2>
+              <p className={styles.chartPeriod}>{monthLabel}</p>
+              {!monthData ? (
+                <p className={styles.emptyChart}>Cargando…</p>
+              ) : !transactions ? (
+                <p className={styles.emptyChart}>No se pudieron cargar los egresos.</p>
+              ) : expenseByCategory.length === 0 ? (
                 <p className={styles.emptyChart}>Sin egresos registrados este mes.</p>
               ) : (
-                <div className={styles.chartContainer}>
-                  <ResponsiveContainer width="100%" height={280}>
-                    <PieChart>
-                      <Pie
-                        data={expenseByCategory}
-                        cx="50%" cy="50%"
-                        innerRadius={60} outerRadius={100}
-                        paddingAngle={4}
-                        dataKey="value"
-                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                        labelLine={false}
-                      >
-                        {expenseByCategory.map((_, i) => (
-                          <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(v) => [fmt(v), "Egreso"]}
-                        contentStyle={{ borderRadius: "10px", border: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
+                <div className={styles.breakdown}>
+                  <div className={styles.chartContainer}>
+                    <ResponsiveContainer width="100%" height={212}>
+                      <PieChart>
+                        <Pie
+                          data={expenseByCategory}
+                          innerRadius="60%"
+                          outerRadius="92%"
+                          paddingAngle={3}
+                          stroke="none"
+                          dataKey="value"
+                          isAnimationActive={false}
+                        >
+                          {expenseByCategory.map(({ name }, i) => (
+                            <Cell key={name} fill={COLORS[i % COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          formatter={(value) => [fmt(value), "Egreso"]}
+                          contentStyle={TOOLTIP_STYLE}
+                          itemStyle={{ color: "var(--foreground)" }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <ul className={styles.legend} aria-label="Distribución de egresos">
+                    {expenseByCategory.map(({ name, value }, i) => (
+                      <li key={name} className={styles.legendItem}>
+                        <span className={styles.swatch} style={{ backgroundColor: COLORS[i % COLORS.length] }} aria-hidden="true" />
+                        <span className={styles.legendName}>{name}</span>
+                        <span className={styles.share}>{totalGastos ? Math.round((value / totalGastos) * 100) : 0}%</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
             </div>
@@ -356,6 +349,6 @@ export default function Dashboard({ defaultCurrency }) {
         )}
 
       </main>
-    </div>
+    </>
   );
 }

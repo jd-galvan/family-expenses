@@ -21,8 +21,8 @@ export const transactions = pgTable("transactions", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-// Saldo inicial por mes. Solo Abril 2026 se ingresa manualmente;
-// los meses siguientes se calculan automáticamente al cargar el dashboard.
+// El primer saldo se ingresa manualmente en el mes seleccionado.
+// Los posteriores se calculan a partir del saldo registrado más reciente.
 export const monthlyBalances = pgTable("monthly_balances", {
   id: serial("id").primaryKey(),
   month: text("month").notNull().unique(), // formato "YYYY-MM"
