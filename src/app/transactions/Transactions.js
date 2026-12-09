@@ -6,17 +6,12 @@ import { fetchWithSession } from "@/lib/fetchWithSession";
 import styles from "./transactions.module.css";
 import { useCurrency } from "@/lib/useCurrency";
 
-const COLORS = [
-  "#667eea", "#764ba2", "#f093fb", "#f5576c",
-  "#4facfe", "#43e97b", "#fa8231", "#a29bfe",
-];
-
-export default function Transactions({ defaultCurrency }) {
+export default function Transactions({ defaultCurrency, initialType }) {
   const router = useRouter();
   const { fmt, currency } = useCurrency(defaultCurrency);
   const [transactions, setTransactions] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [activeTab, setActiveTab] = useState("expense");
+  const [activeTab, setActiveTab] = useState(initialType);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -103,37 +98,44 @@ export default function Transactions({ defaultCurrency }) {
   })();
 
   return (
-    <div className={styles.container}>
+    <>
       <header className={styles.header}>
-        <button onClick={() => router.push("/dashboard")} className={styles.backButton}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-          Dashboard
-        </button>
-        <h1 className={styles.title}>Transacciones</h1>
-        <select
-          value={selectedMonth}
-          onChange={(e) => handleMonthChange(e.target.value)}
-          className={styles.monthSelector}
-        >
-          {monthOptions.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
+        <div className={styles.headerInner}>
+          <button onClick={() => router.push("/dashboard")} className={styles.backButton}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            Resumen familiar
+          </button>
+        </div>
       </header>
 
       <main className={styles.main}>
-        {/* Tabs */}
+        <div className={styles.pageHeading}>
+          <h1 className={styles.title}>Transacciones</h1>
+          <select
+            aria-label="Mes"
+            value={selectedMonth}
+            onChange={(e) => handleMonthChange(e.target.value)}
+            className={styles.monthSelector}
+          >
+            {monthOptions.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+
         <div className={styles.tabs}>
           <button
-            className={`${styles.tab} ${activeTab === "expense" ? styles.activeExpense : ""}`}
+            className={styles.tab}
+            aria-pressed={activeTab === "expense"}
             onClick={() => setActiveTab("expense")}
           >
             Egresos
           </button>
           <button
-            className={`${styles.tab} ${activeTab === "income" ? styles.activeIncome : ""}`}
+            className={styles.tab}
+            aria-pressed={activeTab === "income"}
             onClick={() => setActiveTab("income")}
           >
             Ingresos
@@ -148,10 +150,11 @@ export default function Transactions({ defaultCurrency }) {
             </h2>
             <form onSubmit={handleSubmit} className={styles.form}>
               <div className={styles.field}>
-                <label className={styles.label}>Monto</label>
+                <label htmlFor="amount" className={styles.label}>Monto</label>
                 <div className={styles.amountWrapper}>
                   <span className={styles.currencySymbol}>{currency.symbol}</span>
                   <input
+                    id="amount"
                     type="number"
                     min="0.01"
                     step="0.01"
@@ -160,28 +163,27 @@ export default function Transactions({ defaultCurrency }) {
                     onChange={(e) => setForm({ ...form, amount: e.target.value })}
                     className={styles.amountInput}
                     required
-                    autoFocus
                   />
                 </div>
               </div>
 
               <div className={styles.field}>
-                <label className={styles.label}>Categoría</label>
+                <span id="category-label" className={styles.label}>Categoría</span>
                 {filteredCategories.length === 0 ? (
                   <p className={styles.noCategories}>
                     No hay categorías.{" "}
-                    <button type="button" className={styles.linkButton} onClick={() => router.push("/categories")}>
+                    <button type="button" className={styles.linkButton} onClick={() => router.push(`/categories?type=${activeTab}`)}>
                       Agregar categorías
                     </button>
                   </p>
                 ) : (
-                  <div className={styles.categoryPills}>
-                    {filteredCategories.map((cat, i) => (
+                  <div className={styles.categoryPills} role="group" aria-labelledby="category-label">
+                    {filteredCategories.map((cat) => (
                       <button
                         key={cat.id}
                         type="button"
-                        className={`${styles.pill} ${form.categoryId === String(cat.id) ? styles.pillActive : ""}`}
-                        style={form.categoryId === String(cat.id) ? { background: COLORS[i % COLORS.length], borderColor: COLORS[i % COLORS.length] } : {}}
+                        className={styles.pill}
+                        aria-pressed={form.categoryId === String(cat.id)}
                         onClick={() => setForm({ ...form, categoryId: String(cat.id) })}
                       >
                         {cat.name}
@@ -193,8 +195,9 @@ export default function Transactions({ defaultCurrency }) {
 
               <div className={styles.row}>
                 <div className={styles.field}>
-                  <label className={styles.label}>Fecha</label>
+                  <label htmlFor="date" className={styles.label}>Fecha</label>
                   <input
+                    id="date"
                     type="date"
                     value={form.date}
                     onChange={(e) => setForm({ ...form, date: e.target.value })}
@@ -203,8 +206,9 @@ export default function Transactions({ defaultCurrency }) {
                   />
                 </div>
                 <div className={styles.field}>
-                  <label className={styles.label}>Descripción</label>
+                  <label htmlFor="description" className={styles.label}>Descripción</label>
                   <input
+                    id="description"
                     type="text"
                     placeholder={activeTab === "expense" ? "Ej: Supermercado" : "Ej: Salario"}
                     value={form.description}
@@ -217,7 +221,7 @@ export default function Transactions({ defaultCurrency }) {
 
               <button
                 type="submit"
-                className={`${styles.submitButton} ${activeTab === "income" ? styles.submitIncome : ""}`}
+                className={styles.submitButton}
                 disabled={submitting || !form.amount || !form.categoryId || !form.description.trim()}
               >
                 {submitting ? "Guardando..." : `Registrar ${activeTab === "expense" ? "egreso" : "ingreso"}`}
@@ -275,6 +279,6 @@ export default function Transactions({ defaultCurrency }) {
           </div>
         </div>
       </main>
-    </div>
+    </>
   );
 }

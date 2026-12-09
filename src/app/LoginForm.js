@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { SETUP_CURRENCIES } from "@/lib/currencies";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
@@ -13,6 +14,7 @@ export default function LoginForm({ needsSetup, ownerName }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const passwordInputType = showPassword ? "text" : "password";
 
   function generatePassword() {
     const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -63,21 +65,9 @@ export default function LoginForm({ needsSetup, ownerName }) {
 
   return (
     <div className={styles.container}>
-      <div className={styles.loginCard}>
+      <main className={styles.loginCard}>
         <div className={styles.header}>
-          <div className={styles.logoIcon}>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              <polyline points="9 22 9 12 15 12 15 22" />
-            </svg>
-          </div>
+          <Image className={styles.logoIcon} src="/icon.svg" width={48} height={48} alt="" loading="eager" />
           <h1 className={styles.title}>Family Expenses</h1>
           <p className={styles.subtitle}>
             {ownerName ? `Gestión de finanzas familiares de ${ownerName}` : "Gestión de finanzas familiares"}
@@ -92,35 +82,50 @@ export default function LoginForm({ needsSetup, ownerName }) {
             <label htmlFor="password" className={styles.label}>
               Contraseña
             </label>
-            <input
-              type={showPassword ? "text" : "password"}
-              id="password"
-              name="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={styles.input}
-              autoComplete={isSetup ? "new-password" : "current-password"}
-              minLength={isSetup ? MIN_PASSWORD_LENGTH : undefined}
-              maxLength={MAX_PASSWORD_LENGTH}
-              aria-describedby={isSetup ? "password-hint" : undefined}
-              required
-              autoFocus
-            />
+            <div className={styles.passwordField}>
+              <input
+                type={passwordInputType}
+                id="password"
+                name="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className={styles.input}
+                autoComplete={isSetup ? "new-password" : "current-password"}
+                autoCapitalize="none"
+                spellCheck={false}
+                minLength={isSetup ? MIN_PASSWORD_LENGTH : undefined}
+                maxLength={MAX_PASSWORD_LENGTH}
+                aria-describedby={isSetup ? "password-hint" : undefined}
+                required
+              />
+              <button
+                type="button"
+                className={styles.passwordToggle}
+                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                aria-controls={isSetup ? "password confirmation" : "password"}
+                onClick={() => setShowPassword((visible) => !visible)}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  {showPassword ? (
+                    <>
+                      <path d="M10.7 5.2A10.7 10.7 0 0 1 12 5c5.5 0 9.5 5.3 10 7a13.2 13.2 0 0 1-3 3.8M6.3 6.3C4 8 2.4 10.6 2 12c.5 1.7 4.5 7 10 7a10.7 10.7 0 0 0 5.7-1.7" />
+                      <path d="M3 3l18 18M10 10a2.8 2.8 0 0 0 4 4" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </>
+                  )}
+                </svg>
+              </button>
+            </div>
             {isSetup && (
               <>
                 <p id="password-hint" className={styles.subtitle}>Usa al menos {MIN_PASSWORD_LENGTH} caracteres.</p>
-                <div className={styles.passwordActions}>
-                  <button type="button" className={styles.textButton} onClick={generatePassword} disabled={loading}>
-                    Generar contraseña
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.textButton}
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? "Ocultar" : "Mostrar"}
-                  </button>
-                </div>
+                <button type="button" className={styles.textButton} onClick={generatePassword} disabled={loading}>
+                  Generar contraseña
+                </button>
               </>
             )}
           </div>
@@ -129,13 +134,15 @@ export default function LoginForm({ needsSetup, ownerName }) {
             <div className={styles.fieldGroup}>
               <label htmlFor="confirmation" className={styles.label}>Confirmar contraseña</label>
               <input
-                type="password"
+                type={passwordInputType}
                 id="confirmation"
                 name="confirmation"
                 value={confirmation}
                 onChange={(e) => setConfirmation(e.target.value)}
                 className={styles.input}
                 autoComplete="new-password"
+                autoCapitalize="none"
+                spellCheck={false}
                 maxLength={MAX_PASSWORD_LENGTH}
                 required
               />
@@ -166,7 +173,7 @@ export default function LoginForm({ needsSetup, ownerName }) {
             {loading ? "Continuando…" : isSetup ? "Guardar contraseña" : "Entrar"}
           </button>
         </form>
-      </div>
+      </main>
     </div>
   );
 }
